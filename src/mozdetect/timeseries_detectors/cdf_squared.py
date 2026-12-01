@@ -266,7 +266,8 @@ class CDFSquaredTimeSeriesDetector(
         bucket = histogram[histogram["cdf"] > percentile].min()
         bucket_after = histogram[histogram["cdf"] > percentile].iloc[1]
 
-        x = np.array([bucket_before["cdf"], bucket["cdf"]])
+        # There's no bucket before when the first bucket is already past the percentile
+        x = np.nan_to_num(np.array([bucket_before["cdf"], bucket["cdf"]], dtype=float))
         y = np.array([bucket["bin"], bucket_after["bin"]])
         return np.interp(percentile, x, y)
 

@@ -294,3 +294,18 @@ def test_detect_changes_without_fast_lane_has_no_fast_detections():
     detections = detector.detect_changes(fast_detection=False)
 
     assert all(d.optional_detection_info.get("detection_type") != "fast" for d in detections)
+
+
+# ---------------------------------------------------------------------------
+# _get_interpolated_percentile
+# ---------------------------------------------------------------------------
+
+
+def test_interpolated_percentile_within_first_bucket():
+    detector = _get_detector()
+
+    # Most of the samples are in the first bucket (e.g. a count that's usually 0)
+    # so there's no bucket before the one holding the median.
+    histogram = pandas.DataFrame({"bin": [0, 1, 2, 3], "cdf": [0.8, 0.9, 0.95, 1.0]})
+
+    assert detector._get_interpolated_percentile(histogram, 0.5) == 0.625

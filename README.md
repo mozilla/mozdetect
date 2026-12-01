@@ -70,6 +70,25 @@ gcloud config set project mozdata
 
 The key things to do in the script are calling `get_metric_table` to get the data, creating a `TelemetryTimeSeries` with the data, and then calling the change detection technique with the timeseries object as an argument. The change detection technique class is obtained from `mozdetect.get_timeseries_detectors()["name-of-detector"]` (name of the detector is given when creating the detector class). Calling `detect_changes()` on the resulting object will trigger the change detection, and return a list of `Detection` objects that describe the change that was detected.
 
+### Event Probes
+
+Events aren't aggregated in GLAM, so `get_metric_table` can't be used for them. Use `get_event_metric_tables` instead to get the data of the extra keys of an event that are of type `quantity`:
+```python
+tables = mozdetect.get_event_metric_tables(
+    "smart_window.time_to_first_character",
+    ["latency", "context_length"],
+    "Windows",
+    from_build_date="2026-10-20",
+)
+timeseries = mozdetect.TelemetryTimeSeries(tables["latency"])
+```
+The event is given by its Glean name (`category.name`), and a table is returned for each of the extra keys that have data. All the extra keys are queried at once since each query scans the events for the full time range (the last 90 days when `from_build_date` isn't given). The values of each extra key are bucketed into a histogram per build (8 buckets per power of 2), giving the tables the same shape as the ones from `get_metric_table` so the telemetry techniques can be used on them as-is. Only Firefox desktop nightly data is available at the moment.
+
+See `examples/event_detection_run.py` for a script that runs the detection on an event, which can be run using the following from the top-level of the repo:
+```
+uv run examples/event_detection_run.py
+```
+
 ### Perfherder Data
 
 Timeseries data from Perfherder can be pulled from a Treeherder API server with `mozdetect.treeherder_query`, which works the same way as `telemetry_query` does for BigQuery, minus the login: the data is public and nothing is written, so it can be pointed at production from anywhere.

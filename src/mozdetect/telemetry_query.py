@@ -2,6 +2,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 import logging
+import pandas
 
 from datetime import datetime
 from google.cloud import bigquery
@@ -52,8 +53,8 @@ def _get_android_metric_table(probe, from_build_date=None, label=None):
     return job.to_dataframe()
 
 
-def _get_os_filter(os):
-    return "" if os.lower() == "all" else f"AND os = '{os}'"
+def _get_os_filter(os, column="os"):
+    return "" if os.lower() == "all" else f"AND {column} = '{os}'"
 
 
 def _get_label_filter(label):
@@ -142,6 +143,73 @@ def get_metric_labels(probe, os, project="mozdata"):
     """
     )
     return [row.metric_key for row in job.result()]
+
+
+def get_event_metric_tables(probe, extra_keys, os, project="mozdata", from_build_date=None):
+    """Returns the per-build histograms of the quantity extra keys of an event probe.
+
+    Events aren't aggregated in GLAM, so the values of each extra key are bucketed
+    here instead (8 buckets per power of 2, like Glean's timing distributions). The
+    tables have the same shape as the ones from `get_metric_table` so that they can
+    be used with a `TelemetryTimeSeries`, and the telemetry detectors. Only Firefox
+    desktop nightly data is available.
+
+    :param str probe: The Glean name of the event, e.g. "smart_window.time_to_first_character".
+    :param list extra_keys: The extra keys of type quantity to get the data of.
+    :param str os: The OS to filter by, or "all" for no filter.
+    :param str project: The BigQuery project to use.
+    :param str from_build_date: The date to get data from. Defaults to the last 90 days.
+
+    :return dict: A table for each of the extra keys that have data.
+    """
+    BigQueryClient(project=project)
+
+    category, _, name = probe.rpartition(".")
+    since = "TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 90 DAY)"
+    if from_build_date:
+        since = f"TIMESTAMP('{from_build_date}')"
+    values = ", ".join(
+        f"STRUCT('{key}' AS extra_key, LAX_INT64(event_extra.{key}) AS value)" for key in extra_keys
+    )
+
+    logger.debug("Running query...")
+    job = BigQueryClient.client.query(
+        f"""
+        SELECT
+            client_info.app_build AS build_id,
+            extra_key,
+            IF(
+                value < 1, 0, CAST(ROUND(POW(2, FLOOR(LOG(value, 2) * 8) / 8)) AS INT64)
+            ) AS bin,
+            COUNT(*) AS count
+        FROM
+            moz-fx-data-shared-prod.firefox_desktop.events_stream,
+            UNNEST([{values}])
+        WHERE
+            submission_timestamp >= {since}
+            AND client_info.app_build >= FORMAT_TIMESTAMP('%Y%m%d', {since})
+            AND event_category = '{category}'
+            AND event_name = '{name}'
+            AND normalized_channel = 'nightly'
+            {_get_os_filter(os, column="normalized_os")}
+            AND value IS NOT NULL
+        GROUP BY build_id, extra_key, bin
+    """
+    )
+
+    tables = {}
+    for extra_key, counts in job.to_dataframe().groupby("extra_key"):
+        # Every build needs to have all the bins, like the GLAM histograms do
+        histograms = (
+            counts.pivot(index="build_id", columns="bin", values="count").fillna(0).astype(int)
+        )
+        tables[extra_key] = pandas.DataFrame(
+            {
+                "build_id": histograms.index,
+                "non_norm_histogram": [row.to_json() for _, row in histograms.iterrows()],
+            }
+        )
+    return tables
 
 
 def get_metric_table(
