@@ -1,6 +1,9 @@
 # mozdetect
 A python package containing change point detection techniques for use at Mozilla.
 
+More documentations can be found on
+https://firefox-source-docs.mozilla.org/testing/perfdocs/telemetry-alerting.html
+
 # Setup, and Development
 
 ## Setup
