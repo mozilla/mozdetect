@@ -1,8 +1,11 @@
 # mozdetect
 A python package containing change point detection techniques for use at Mozilla.
 
-More documentations can be found on
-https://firefox-source-docs.mozilla.org/testing/perfdocs/telemetry-alerting.html
+More documentations about how it's used for telemetry alerting can be found on
+https://firefox-source-docs.mozilla.org/testing/perfdocs/telemetry-alerting.html. 
+
+In CI, it's also used by our performance test harnesses for [on-push change detection](https://source.firefox.dev/docs/testing/perfdocs/browsertime.html#detect-modes),
+as well as [long-term detection in Treeherder](https://github.com/mozilla/treeherder/blob/85e804f863adfdc916ab08ad0fede5d9bbfc93d2/treeherder/perf/alerts.py#L448).
 
 # Setup, and Development
 
